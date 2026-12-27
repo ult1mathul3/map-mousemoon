@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MouseMoon: карта и игроки</title>
+<meta name="description" content="Живая карта сервера MouseMoon и профили игроков: снаряжение, инвентарь, косметика и питомцы.">
+<meta name="theme-color" content="#0f0d0b">
+<link rel="icon" type="image/png" href="img/logo.png">
+<link rel="preload" href="fonts/mousemoon-pixel.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="world" aria-label="Карта мира">
+  <canvas id="map" tabindex="0" aria-label="Карта. Стрелки двигают, плюс и минус меняют масштаб"></canvas>
+  <canvas id="fog" aria-hidden="true"></canvas>
+  <div id="pins"></div>
+  <p id="nomap" hidden>Карта ещё рисуется. Она появится здесь после первой отправки с сервера.</p>
+</main>
+
+<aside id="side" class="panel">
+  <header>
+    <img src="img/logo.png" width="40" height="40" alt="">
+    <h1>MouseMoon</h1>
+    <button id="fold" class="ib" aria-label="Свернуть список игроков" aria-expanded="true"></button>
+  </header>
+  <div class="fold">
+    <p id="state" role="status">Загружаю</p>
+    <input id="find" type="search" placeholder="Найти игрока" aria-label="Найти игрока" autocomplete="off">
+    <div id="list"></div>
+  </div>
+</aside>
+
+<nav id="dims" class="panel" aria-label="Измерения"></nav>
+<div id="tools">
+  <button id="zin" class="ib panel" aria-label="Приблизить"></button>
+  <button id="zout" class="ib panel" aria-label="Отдалить"></button>
+  <button id="home" class="ib panel" aria-label="К центру мира"></button>
+</div>
+<output id="where" class="panel"></output>
+
+<section id="profile" role="dialog" aria-modal="true" aria-labelledby="pname" hidden>
+  <div id="scene" aria-hidden="true"></div>
+  <canvas id="ambient" aria-hidden="true"></canvas>
+  <div class="top">
+    <button id="back" class="btn"><img src="img/ui/btn_back.png" alt="">К карте</button>
+    <button id="mine" class="btn"></button>
+    <span class="gap"></span>
+    <button id="prev" class="ib panel" aria-label="Предыдущий игрок"></button>
+    <button id="next" class="ib panel" aria-label="Следующий игрок"></button>
+  </div>
+  <div class="inv">
+    <header class="head">
+      <strong>СНАРЯЖЕНИЕ</strong><span id="plevel"></span>
+      <i class="xp"></i>
+    </header>
+    <div id="gear"></div>
+    <div class="stage">
+      <canvas id="hero" aria-label="Персонаж. Потяни, чтобы повернуть"></canvas>
+      <div id="arc"></div>
+      <div class="plate">
+        <h2 id="pname"></h2>
+        <p id="prank"></p>
+        <canvas id="compass" width="296" height="36" hidden aria-hidden="true"></canvas>
+        <button id="onmap" class="btn"></button>
+      </div>
+    </div>
+    <div class="right">
+      <div id="tabs" role="tablist"></div>
+      <div id="tab" class="panel" role="tabpanel"></div>
+    </div>
+  </div>
+</section>
+<div id="tip" role="tooltip" hidden></div>
+<noscript>Для карты нужен включённый JavaScript.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
