@@ -347,14 +347,14 @@ async function fill(fresh) {
   const rk = $('prank'); rk.replaceChildren(el('b', '', raceName(f))); if (f) { if (f.title) rk.append(', ' + word(f.title)); rk.append(`, уровень ${f.lvl} из ${f.max}`); } if (!isOn(id)) rk.append(`. Был ${ago(data.t)}`);
   gear($('gear')); arc(); tabsUp(by, P); bars();
   // сцена и модель перестраиваются, только если изменился внешний вид
-  const inv = data.inv || {}, hand = inv.s && inv.s['s' + inv.sel], key = JSON.stringify([id, data.skin, eq, W.opt, hand?.i, (data.pets || []).filter(p => !p.far).map(p => [p.t, p.v, p.m]), col]);
+  const inv = data.inv || {}, hand = inv.s && inv.s['s' + inv.sel], key = JSON.stringify([id, data.skin, eq, W.opt, hand?.i, inv.a?.off?.i, (data.pets || []).filter(p => !p.far).map(p => [p.t, p.v, p.m]), col]);
   if (key === sceneKey) return; const same = sceneKey && !fresh; sceneKey = key;
   const th = by[eq.themes], sc = $('scene'); sc.style.backgroundImage = th ? `url("${base + th.background}")` : ''; air(th?.ambient || 'dust');
   try {
     const lib = await three(); hero ||= new lib.Hero($('hero'));
     const [skin, held] = await Promise.all([skinOf(data), hand ? sprite(hand.i) : null]); if (open !== id) return;
     hero.pad = document.querySelector('.plate').offsetHeight + 46;
-    await hero.show({ skin, slim: data.slim, eq, opt: W.opt, pack: P, pets: (data.pets || []).filter(p => !p.far), color: col, held, keep: same });
+    await hero.show({ skin, slim: data.slim, eq, opt: W.opt, pack: P, pets: (data.pets || []).filter(p => !p.far), color: col, held, hands: [!!hand, !!inv.a?.off], keep: same });
     if (open !== id) hero.stop();
   } catch (e) { console.warn('3D недоступно', e); }
 }
@@ -412,15 +412,21 @@ function stat(box) {
 }
 
 // ---- погода сцены, как в темах Wardrobe
-const AIR = { dust: ['#ffe9b8', 34, 0, -8, 2], fireflies: ['#ffd84d', 30, 8, -6, 3], leaves: ['#a7c957', 26, 26, 34, 5], meteors: ['#dfe8ff', 14, -260, 190, 2], snow: ['#ffffff', 90, 8, 38, 4], bubbles: ['#bfeaff', 30, 0, -34, 5], rain: ['#9fd4ff', 110, -40, 620, 2], sparks: ['#d79bff', 40, 0, -20, 3] };
+const AIR = { dust: ['#ffe9b8', 34, 0, -8, 2], fireflies: ['#ffd84d', 30, 8, -6, 3], leaves: ['#a7c957', 26, 26, 34, 5], meteors: ['#dfe8ff', 14, -260, 190, 2], snow: ['#ffffff', 90, 8, 38, 4], bubbles: ['#bfeaff', 30, 0, -34, 5], rain: ['#9fd4ff', 110, -40, 620, 2], sparks: ['#d79bff', 40, 0, -20, 3], petals: [['#ffc0d0', '#ff9ac0', '#ffe3ee', '#ffb3cf'], 46, 30, 36, 5], confetti: [['#ff576a', '#ffd23f', '#5bd0ff', '#7be07a', '#c06bff', '#ff8ac8'], 70, 0, 74, 5], embers: [['#ff6e1f', '#ffb43a', '#ffe46a'], 60, 10, -70, 3], bats: ['#170c24', 13, 60, 0, 9] };
 let airRun = 0;
+/** Летучая мышь: два крыла машут, половина стаи летит влево. */
+function bat(g, q, n, t, dt, w, h) {
+  const dir = n % 2 ? -1 : 1; q[0] = (q[0] + dir * 55 * q[2] * dt / w + 1) % 1;
+  const x = q[0] * (w + 80) - 40, y = h * (.06 + .5 * q[1]) + Math.sin(t * 1.3 + q[3]) * 22, s = 15 * q[2], f = Math.sin(t * 13 + q[3]); g.globalAlpha = .9;
+  g.beginPath(); for (const k of [-1, 1]) { g.moveTo(x, y - s * .12); g.lineTo(x + k * s * .55, y - s * (.5 * f + .12)); g.lineTo(x + k * s * 1.25, y - s * .1 * f); g.lineTo(x + k * s * .95, y + s * .22); g.lineTo(x + k * s * .5, y + s * (.28 - .3 * f)); g.lineTo(x, y + s * .25); g.moveTo(x, y - s * .2); g.lineTo(x + k * s * .1, y - s * .5); g.lineTo(x + k * s * .22, y - s * .15); } g.fill();
+}
 function air(kind) {
   const run = ++airRun, c = $('ambient'), g = c.getContext('2d'); if (!kind || matchMedia('(prefers-reduced-motion:reduce)').matches) { g.clearRect(0, 0, c.width, c.height); return; }
   const [col, n, vx, vy, sz] = AIR[kind] || AIR.dust, p = Array.from({ length: n }, () => [Math.random(), Math.random(), .5 + Math.random(), Math.random() * 7]); let last = 0;
   requestAnimationFrame(function f(ms) {
-    if (run !== airRun) return; requestAnimationFrame(f); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), w = c.clientWidth, h = c.clientHeight; last = ms; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
-    g.clearRect(0, 0, w, h); g.fillStyle = col;
-    for (const q of p) { q[0] = (q[0] + (vx + Math.sin(ms / 900 + q[3]) * 9) * q[2] * dt / w + 1) % 1; q[1] = (q[1] + vy * q[2] * dt / h + 1) % 1; const s = Math.max(2, Math.round(sz * q[2])); g.globalAlpha = kind === 'fireflies' || kind === 'sparks' || kind === 'dust' ? .15 + .55 * Math.abs(Math.sin(ms / 700 * q[2] + q[3])) : .55; if (kind === 'rain') g.fillRect(q[0] * w, q[1] * h, 2, 16 * q[2]); else if (kind === 'meteors') { for (let k = 0; k < 7; k++) { g.globalAlpha = .6 - k * .08; g.fillRect(q[0] * w + k * 5, q[1] * h - k * 4, s, s); } } else g.fillRect(Math.round(q[0] * w), Math.round(q[1] * h), s, s); }
+    if (run !== airRun) return; requestAnimationFrame(f); if (ms - last < 30) return; const dt = Math.min(.1, (ms - last) / 1000), many = Array.isArray(col), w = c.clientWidth, h = c.clientHeight; last = ms; if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    g.clearRect(0, 0, w, h); g.fillStyle = many ? col[0] : col;
+    for (const [n, q] of p.entries()) { if (many) g.fillStyle = col[n % col.length]; if (kind === 'bats') { bat(g, q, n, ms / 1000, dt, w, h); continue; } q[0] = (q[0] + (vx + Math.sin(ms / 900 + q[3]) * 9) * q[2] * dt / w + 1) % 1; q[1] = (q[1] + vy * q[2] * dt / h + 1) % 1; const s = Math.max(2, Math.round(sz * q[2])); g.globalAlpha = kind === 'fireflies' || kind === 'sparks' || kind === 'dust' || kind === 'embers' ? .15 + .55 * Math.abs(Math.sin(ms / 700 * q[2] + q[3])) : .55; if (kind === 'rain') g.fillRect(q[0] * w, q[1] * h, 2, 16 * q[2]); else if (kind === 'meteors') { for (let k = 0; k < 7; k++) { g.globalAlpha = .6 - k * .08; g.fillRect(q[0] * w + k * 5, q[1] * h - k * 4, s, s); } } else g.fillRect(Math.round(q[0] * w), Math.round(q[1] * h), s, s); }
   });
 }
 document.fonts?.load('18px MM').then(() => { if (open && data) bars(); });
