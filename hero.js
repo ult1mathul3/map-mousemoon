@@ -127,12 +127,13 @@ function wave(t, time) {
 const AX = { x: new T.Vector3(1, 0, 0), y: new T.Vector3(0, 1, 0), z: new T.Vector3(0, 0, 1) };
 const M = new T.Matrix4(), M2 = new T.Matrix4();
 
-const PARTICLE = { end_rod: '#fff3d6', witch: '#c76bff', flame: '#ff9a3d', snowflake: '#ffffff', electric_spark: '#ffe9a0', composter: '#7be36b', wax_on: '#ffc14d', enchant: '#d9c7ff', glow: '#7ff5d8', note: '#7fd0ff', soul_fire_flame: '#5fe6ff', heart: '#ff5f7a', portal: '#b04dff' };
+const PARTICLE = { end_rod: '#fff3d6', witch: '#c76bff', flame: '#ff9a3d', snowflake: '#ffffff', electric_spark: '#ffe9a0', composter: '#7be36b', wax_on: '#ffc14d', enchant: '#d9c7ff', glow: '#7ff5d8', note: '#7fd0ff', soul_fire_flame: '#5fe6ff', heart: '#ff5f7a', portal: '#b04dff', happy_villager: '#7be36b', crit: '#ffe2b0', firework: '#ffffff', cloud: '#f4f7ff', cherry_leaves: '#f7a8cf', bubble_pop: '#bfeaff', dragon_breath: '#d76bff', smoke: '#7b7580', soul: '#8fe3e0', ash: '#8a8580', white_ash: '#e4e0da', enchanted_hit: '#6fd6ff', sculk_soul: '#3fd8d8', reverse_portal: '#a65cff', totem_of_undying: '#c9e85a', spore_blossom_air: '#8fd968', scrape: '#6fd0b0' };
+const DULL = new Set(['smoke', 'ash', 'white_ash', 'cloud', 'cherry_leaves']);
 
 async function cosmetic(item, pack) {
   const model = pack.models[item.model], tex = texture(await image('data:image/png;base64,' + pack.images[item.texture]));
   const off = item.offset || [-8, 0, -8], sc = item.scale || 1, fx = item.effects || {}, groups = new Map();
-  let top = 0;
+  let top = 0, side = 0;
   (model.elements || []).forEach((e, k) => {
     const name = e.name || 'part' + k, tr = (item.animations || []).filter(a => hit(a.target, name));
     const lit = fx.glow === true || Array.isArray(fx.glow) && fx.glow.some(g => hit(g, name));
@@ -142,7 +143,7 @@ async function cosmetic(item, pack) {
     FACES.forEach((n, f) => {
       const face = e.faces && e.faces[n]; if (!face) return;
       const uv = face.uv || autoUV(f, e.from, e.to), r = ((face.rotation || 0) / 90 % 4 + 4) % 4;
-      const v = FV[f].map(c => { let p = c.map((b, i) => b ? e.to[i] : e.from[i]); for (const t of rot) p = spin(p.map((k, i) => k - t.o[i]), t).map((k, i) => k + t.o[i]); p = p.map((k, i) => (k + off[i]) * sc * PX); top = Math.max(top, p[1]); return p; });
+      const v = FV[f].map(c => { let p = c.map((b, i) => b ? e.to[i] : e.from[i]); for (const t of rot) p = spin(p.map((k, i) => k - t.o[i]), t).map((k, i) => k + t.o[i]); p = p.map((k, i) => (k + off[i]) * sc * PX); top = Math.max(top, p[1]); side = Math.max(side, Math.hypot(p[0], p[2])); return p; });
       q.add(v, [0, 1, 2, 3].map(i => { const s = (i + r) % 4; return [(s < 2 ? uv[0] : uv[2]) / 16, (s === 0 || s === 3 ? uv[1] : uv[3]) / 16]; }), rot.reduce((a, t) => spin(a, t), FN[f]));
     });
   });
@@ -151,15 +152,18 @@ async function cosmetic(item, pack) {
     const m = g.q.mesh(new (g.lit ? T.MeshBasicMaterial : T.MeshLambertMaterial)({ map: tex, alphaTest: .05, transparent: true, side: T.DoubleSide }));
     m.matrixAutoUpdate = false; root.add(m); live.push([m, g.tr]);
   }
-  const p = fx.particles;
-  if (p) root.add(dust(PARTICLE[p.type] || '#f3e3b0', Math.min(26, 6 + p.rate * 220), p.spread || .3, top / 2));
-  return { root, top, tick(time) {
+  // свет: круги, руны, лучи и блики, как в моде поверх модели
+  for (const l of fx.lights || []) {
+    const tr = (item.animations || []).filter(a => a.target === '*' || l.part && hit(a.target, l.part)), g = new T.Group(), m = await lamp(l, off, sc);
+    g.matrixAutoUpdate = false; g.add(m); root.add(g); live.push([g, tr]);
+  }
+  return { root, top, side, dust: [fx.particles || []].flat().map(particles).filter(Boolean), tick(time) {
     let k = 1;
     const t = fx.tint;
     if (t && t.type === 'pulse') k = t.min + (t.max - t.min) * (.5 + .5 * Math.sin(2 * Math.PI * time / (t.period || 2)));
     if (t && t.type === 'flicker') { const s = time * (t.speed || 1); k = t.min + (t.max - t.min) * Math.max(0, Math.min(1, .5 + .25 * Math.sin(s * 7.3) + .15 * Math.sin(s * 13.1 + 1.7) + .1 * Math.sin(s * 23.7 + 4.1))); }
     for (const [m, tr] of live) {
-      if (t && t.type === 'rainbow') m.material.color.setHSL(time * (t.speed || .1) % 1, 1, .72); else m.material.color.setScalar(k);
+      if (!m.material) ; else if (t && t.type === 'rainbow') m.material.color.setHSL(time * (t.speed || .1) % 1, 1, .72); else m.material.color.setScalar(k);
       m.matrix.identity();
       for (const a of tr) {
         const [px, py, pz] = (a.pivot || [8, 8, 8]).map((q, i) => (q + off[i]) * sc * PX);
@@ -178,6 +182,58 @@ async function cosmetic(item, pack) {
     }
     root.traverse(o => o.userData.tick && o.userData.tick(time));
   } };
+}
+
+const flat = new T.PlaneGeometry(1, 1), fxTex = new Map(), Z = new T.Vector3(), P0 = new T.Vector3(), Q0 = new T.Quaternion(), Q1 = new T.Quaternion(), S0 = new T.Vector3();
+const lampTex = kind => { if (!fxTex.has(kind)) fxTex.set(kind, image('img/fx/' + kind + '.png').then(i => { const t = texture(i); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; return t; })); return fxTex.get(kind); };
+/** Одно свечение. Без оси всегда повернуто к зрителю, с осью лежит в своей плоскости. */
+async function lamp(l, off, sc) {
+  const color = new T.Color(l.color || '#ffffff'), size = (l.size ?? 6) * sc * PX, at = (l.at || [8, 8, 8]).map((k, i) => (k + off[i]) * sc * PX), lo = l.min ?? .6, hi = l.max ?? 1;
+  const mat = new T.MeshBasicMaterial({ map: (await lampTex(l.kind || 'glow')).clone(), side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
+  const m = new T.Mesh(flat.clone(), mat); m.frustumCulled = false; m.matrixAutoUpdate = false; m.renderOrder = 2;
+  const base = new T.Matrix4(), v = (x, y, z) => new T.Vector3(x, y, z);
+  if (l.axis === 'x') base.makeBasis(v(0, 1, 0), v(0, 0, 1), v(1, 0, 0)); else if (l.axis === 'y') base.makeBasis(v(0, 0, 1), v(1, 0, 0), v(0, 1, 0));
+  let ang = 0;
+  m.userData.tick = t => {
+    mat.color.copy(color).multiplyScalar(lo + (hi - lo) * (.5 + .5 * Math.sin((t / (l.period || 2) + (l.phase || 0)) * Math.PI * 2)));
+    ang = (t * (l.spin || 0) % 360) * RAD;
+    m.matrix.makeTranslation(...at); if (l.axis) m.matrix.multiply(base).multiply(M.makeRotationZ(ang));
+    m.matrix.multiply(M.makeScale(size, size, size)); m.matrixWorldNeedsUpdate = true;
+  };
+  if (!l.axis) m.onBeforeRender = (r, s, cam) => {
+    P0.setFromMatrixPosition(m.matrixWorld); const k = Z.setFromMatrixColumn(m.matrixWorld, 1).length();
+    P0.addScaledVector(Z.setFromMatrixColumn(cam.matrixWorld, 2).normalize(), k * .18);
+    m.matrixWorld.compose(P0, Q0.setFromRotationMatrix(cam.matrixWorld).multiply(Q1.setFromAxisAngle(AX.z, ang)), S0.set(k, k, k));
+  };
+  return m;
+}
+
+/** Частицы предмета. Летят по тем же правилам, что в моде: кольцо, спираль, снегопад, вспышка. */
+function particles(p) {
+  if (!p || p.shape === 'trail') return null; // след виден только на бегу
+  const rate = p.rate ?? .1, n = Math.round(p.shape ? Math.min(44, 10 + rate * 60) : Math.min(26, 6 + rate * 220)), life = p.shape === 'orbit' || p.shape === 'spiral' ? 1.1 : p.shape ? 1.5 : 2.4;
+  const a = new T.Color(p.type === 'dust' ? p.color || '#ffffff' : PARTICLE[p.type.replace('minecraft:', '')] || '#f3e3b0'), b = p.type === 'dust' && p.color2 ? new T.Color(p.color2) : a, c = new T.Color();
+  const spread = p.spread ?? .3, R = p.radius ?? .5, speed = p.speed ?? .5, arms = p.arms || 1, dull = DULL.has(p.type);
+  const g = new T.BufferGeometry(), pos = new Float32Array(n * 3), col = new Float32Array(n * 4), rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
+  g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('color', new T.BufferAttribute(col, 4));
+  const o = new T.Points(g, new T.PointsMaterial({ size: p.type === 'dust' ? .03 + .045 * (p.size ?? .7) : .042, vertexColors: true, transparent: true, depthWrite: false, blending: dull ? T.NormalBlending : T.AdditiveBlending }));
+  o.frustumCulled = false; o.renderOrder = 3;
+  o.userData.tick = t => {
+    for (let i = 0; i < n; i++) {
+      const q = t / life + i / n, born = Math.floor(q), k = q - born, s = i + born * 57 % 8191, at = t - k * life;
+      let x = (rnd(s, 1) - .5) * 2 * spread, y = (rnd(s, 2) - .5) * spread, z = (rnd(s, 3) - .5) * 2 * spread; const w = rnd(s, 4) * Math.PI * 2;
+      if (p.shape === 'orbit' || p.shape === 'spiral') {
+        const h = p.shape === 'spiral' ? at * Math.abs(speed) * .5 % 1 : 0, d = (at * speed + i % arms / arms) * Math.PI * 2, r = R * (1 - h * .55);
+        x += Math.cos(d) * r; z += Math.sin(d) * r; y += h * R * 1.8 + k * .08;
+      } else if (p.shape === 'fall') { const r = Math.sqrt(rnd(s, 5)) * R; x += Math.cos(w) * r; z += Math.sin(w) * r; y -= k * (.9 + rnd(s, 6) * .5); }
+      else if (p.shape === 'burst') { const e = (1 - (1 - k) * (1 - k)) * .75 * speed; x += Math.cos(w) * e; z += Math.sin(w) * e; y += (rnd(s, 6) - .2) * e * 1.2; }
+      else y += k * (.25 + rnd(s, 6) * .4);
+      pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
+      c.copy(a).lerp(b, k); col[i * 4] = c.r; col[i * 4 + 1] = c.g; col[i * 4 + 2] = c.b; col[i * 4 + 3] = Math.min(1, k * 8) * Math.min(1, (1 - k) * 2.5) * (dull ? .75 : .9);
+    }
+    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = true;
+  };
+  return o;
 }
 
 /** Медленно всплывающие пиксельные искры. */
@@ -270,7 +326,7 @@ export class Hero {
     addEventListener('pointermove', e => { this.look = [e.clientX / innerWidth * 2 - 1, e.clientY / innerHeight * 2 - 1]; });
   }
 
-  async show({ skin, slim, eq = {}, opt = {}, pack, pets: list = [], color, held, keep }) {
+  async show({ skin, slim, eq = {}, opt = {}, pack, pets: list = [], color, held, hands = [], keep }) {
     const job = ++this.job, scene = new T.Scene(), all = [];
     lights(scene);
     const who = playerModel(fixSkin(skin), slim), turn = new T.Group(), items = pack ? Object.fromEntries(pack.manifest.items.map(i => [i.id, i])) : {};
@@ -278,15 +334,26 @@ export class Hero {
     const at = (parent, x, y, z, o) => { const g = new T.Group(); g.position.set(x, y, z); g.add(o); parent.add(g); return g; };
     const got = await Promise.all(Object.values(eq).map(async id => { const i = items[id]; try { return i && i.model && pack.models[i.model] ? [i, await cosmetic(i, pack)] : null; } catch { return null; } }));
     const hat = Math.max(0, ...got.filter(g => g && g[0].category === 'hats').map(g => g[1].top));
-    let friend = null, high = 2;
+    let friend = null, high = 2, wide = .95, wand = null;
     for (const g of got) {
       if (!g) continue;
-      const [i, c] = g, kind = pack.manifest.categories.find(k => k.id === i.category)?.anchor;
+      const [i, c] = g, left = (opt.petSide || opt.pet_side) === 'left', kind = pack.manifest.categories.find(k => k.id === i.category)?.anchor;
       if (kind === 'head') { at(who.head, 0, .5, 0, c.root); high = Math.max(high, 2 + c.top); }
       else if (kind === 'overhead') { const y = .6875 + Math.max(0, hat - .125); at(who.root, 0, 1.5 + y, 0, c.root); high = Math.max(high, 1.5 + y + c.top); }
-      else if (kind === 'pet') friend = at(who.body, (opt.petSide || opt.pet_side) === 'left' ? -.45 : .45, .2, 0, c.root);
-      else at(who.body, 0, -.375, 0, c.root);
-      all.push(c);
+      else if (kind === 'pet') friend = at(who.body, left ? -.45 : .45, .2, 0, c.root);
+      else if (kind === 'hand') {
+        // свободная рука, а если заняты обе, то за спиной, когда там нет рюкзака и крыльев
+        const tilt = -(i.tilt || 0) * RAD, h = slim ? .5 * PX : PX; wand = hands[0] ? hands[1] ? null : 'L' : 'R';
+        if (wand) { at(wand === 'R' ? who.armR : who.armL, wand === 'R' ? h : -h, -.5625, 0, c.root).rotation.x = tilt; wide = Math.max(wide, 1.05); }
+        else if (got.some(o => o && pack.manifest.categories.find(k => k.id === o[0].category)?.anchor === 'body')) continue;
+        else { const b = at(who.body, 0, -.375, .2, c.root); b.rotation.z = 38 * RAD; c.root.position.y = (i.tilt || 0) >= 45 ? -.1 : -.25; }
+      } else { at(who.body, 0, -.375, 0, c.root); high = Math.max(high, 1.125 + c.top); }
+      if (kind === 'overhead' || kind === 'body') wide = Math.max(wide, Math.min(1.7, c.side + .1));
+      // точки, откуда летят частицы, те же, что в моде
+      const [px, py, pz] = { head: [0, 1.9, 0], overhead: [0, 2.25, 0], body: [0, 1.08, .3], pet: [left ? -.4 : .4, 1.96, 0], hand: [wand === 'R' ? .4 : wand ? -.4 : 0, 1.44, wand ? -.45 : .25] }[kind] || [0, 1.08, .3];
+      const ps = [i.effects?.particles || []].flat().filter(p => p.shape !== 'trail');
+      c.dust.forEach((o, k) => at(who.root, px / .9375, (py + (ps[k].up || 0)) / .9375, pz / .9375, o));
+      all.push(c, ...c.dust.map(o => ({ tick: o.userData.tick })));
     }
     if (held) {
       const t = texture(held); t.magFilter = T.NearestFilter;
@@ -299,7 +366,7 @@ export class Hero {
     const base = pedestal(color); scene.add(base.root);
     if (job !== this.job) { free(scene); return; }
     if (this.scene) free(this.scene);
-    Object.assign(this, { scene, who, all, beasts, friend, spin: turn, base, high, wide: beasts.length ? 1.55 : .95, held: !!held });
+    Object.assign(this, { scene, who, all, beasts, friend, spin: turn, base, high, wide: Math.max(wide, beasts.length ? 1.55 : 0), held: !!held });
     if (!keep) this.turn = this.want - 2.6;
     this.play();
   }
