@@ -22,7 +22,7 @@ async function boot() {
   ru = await get('ru.json').catch(() => ({}));
   take(r);
   db = (r.db || '').replace(/\/+$/, '');
-  if (db) { stream(); setInterval(() => document.hidden || get(db + '/roster.json').then(x => { if (x) { roster = x; paint(); } }).catch(() => { }), 30000); }
+  if (db) { stream(); const pull = () => document.hidden || get(db + '/roster.json').then(x => { if (x) { roster = x; paint(); } }).catch(() => { }); pull(); setInterval(pull, 30000); }
   else if (!demo) setInterval(() => document.hidden || get('data/roster.json', { cache: 'no-cache' }).then(take).catch(() => { }), 60000);
   loadMap(true); setInterval(() => document.hidden || loadMap(false), 60000);
   addEventListener('hashchange', route); route();
@@ -36,10 +36,10 @@ function take(r) {
 function clean(o) { const x = { ...(o || {}) }; delete x._t; return x; }
 
 /** Живые точки: Firebase сам присылает изменения. */
-let es, raw = {}, heard = 0;
+let es, raw = {}, heard = 0, seen = 0, skew = 0;
 function stream() {
   if (es || document.hidden) return;
-  es = new EventSource(db + '/live.json');
+  seen = 0; es = new EventSource(db + '/live.json');
   const put = (ev, merge) => {
     const m = JSON.parse(ev.data), path = m.path.split('/').filter(Boolean);
     if (!path.length) raw = merge ? { ...raw, ...m.data } : m.data || {};
@@ -49,7 +49,13 @@ function stream() {
   es.addEventListener('put', e => put(e, false)); es.addEventListener('patch', e => put(e, true));
 }
 function fresh() {
-  const ok = raw._t && Date.now() / 1000 - raw._t < 120;
+  // часы сервера могут отставать или спешить: смотрим не на его время, а на то, приходят ли новые данные
+  const now = Date.now() / 1000, t = raw._t || 0;
+  if (t && t !== seen) {
+    if (seen) { heard = now; skew = now - t; } else if (Math.abs(now - t) < 900) heard = now;
+    seen = t;
+  }
+  const ok = t && now - heard < 120;
   live = ok ? clean(raw) : {}; paint();
 }
 document.addEventListener('visibilitychange', () => { if (!db) return; if (document.hidden) { es?.close(); es = null; } else stream(); });
@@ -92,7 +98,7 @@ function medalOf(id) { return pack && pack.then ? pack.then(p => p && p.manifest
 const DIM = { 'minecraft:overworld': 'Верхний мир', 'minecraft:the_nether': 'Нижний мир', 'minecraft:the_end': 'Край', 'twilightforest:twilight_forest': 'Сумеречный лес', 'valoria:the_valoria': 'Валория', 'the_bumblezone:the_bumblezone': 'Жужжилище', 'mythicbotany:alfheim': 'Альвхейм', 'bloodmagic:dungeon': 'Подземелье Blood Magic', 'einsargen:liminal_bridges': 'Лиминальные мосты', 'einsargen:necro_world': 'Мир некромантов', 'irons_spellbooks:pocket_dimension': 'Карманное измерение', 'embersquesting:scene': 'Сцена' };
 const dimName = id => DIM[id] || (s => s[0].toUpperCase() + s.slice(1))(id.split(':').pop().replace(/_/g, ' '));
 function ago(t) {
-  const m = Math.max(0, Date.now() / 1000 - t) / 60;
+  const m = Math.max(0, Date.now() / 1000 - t - skew) / 60;
   return m < 2 ? 'только что' : m < 60 ? plural(Math.round(m), 'минуту', 'минуты', 'минут') + ' назад' : m < 1440 ? plural(Math.round(m / 60), 'час', 'часа', 'часов') + ' назад' : m < 43200 ? plural(Math.round(m / 1440), 'день', 'дня', 'дней') + ' назад' : 'давно';
 }
 function order() {
